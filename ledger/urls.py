@@ -12,6 +12,8 @@ urlpatterns = [
     path("demo/", views.demo_login_view, name="demo_login"),
     path("expense/add/", views.add_expense, name="add_expense"),
     path("iou/add/", views.add_iou, name="add_iou"),
+    path("split/add/", views.add_split, name="add_split"),
     path("settlement/add/", views.add_settlement, name="add_settlement"),
     path("budget/set/", views.set_budget, name="set_budget"),
+    path("transaction/<int:tx_id>/delete/", views.delete_transaction, name="delete_transaction"),
 ]

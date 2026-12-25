@@ -141,3 +141,38 @@ class SignupForm(forms.Form):
         if cleaned.get("password") != cleaned.get("confirm_password"):
             raise forms.ValidationError("Passwords do not match.")
         return cleaned
+class SharedSplitForm(forms.Form):
+    SPLIT_MODE_CHOICES = [
+        ("EQUAL", "Split Equally (auto odd-paisa handling)"),
+        ("CUSTOM", "Custom Exact Amounts"),
+    ]
+    description = forms.CharField(
+        max_length=255,
+        widget=forms.TextInput(attrs={"placeholder": "e.g., Hostel group dinner"}),
+    )
+    category = forms.CharField(
+        max_length=50,
+        initial="Food",
+        widget=forms.TextInput(attrs={"placeholder": "Food, Travel, Entertainment..."}),
+    )
+    total_inr = forms.DecimalField(
+        label="Total Bill (₹)",
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0.02"),
+        widget=forms.NumberInput(attrs={"step": "0.01", "placeholder": "2000.00"}),
+    )
+    payer_name = forms.CharField(
+        label="Paid By",
+        max_length=150,
+        required=False,
+        widget=forms.TextInput(
+            attrs={"placeholder": "Leave blank if you paid", "list": "known-friends"}
+        ),
+    )
+    split_mode = forms.ChoiceField(label="Split Mode", choices=SPLIT_MODE_CHOICES)
+    tx_date = forms.DateField(
+        label="Date",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )

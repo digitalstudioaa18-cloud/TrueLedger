@@ -17,13 +17,16 @@
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
-    .container { max-width: 1040px; margin: 0 auto; padding: 24px 16px; }
+    .container { max-width: 1080px; margin: 0 auto; padding: 24px 16px; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
     header h1 { font-size: 1.5rem; letter-spacing: -0.02em; }
     .pill { background: #dbeafe; color: #1d4ed8; padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
-    .nav-links { display: flex; align-items: center; gap: 12px; }
+    .nav-links { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .nav-links a { color: var(--accent); text-decoration: none; font-size: 0.9rem; font-weight: 500; }
-    .btn-link { background: none; border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; color: var(--text); background: var(--card); }
+    .month-form { display: flex; align-items: center; gap: 6px; }
+    .month-form input { padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; background: #fff; }
+    .btn-link { border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; color: var(--text); background: var(--card); }
+    .btn-danger-sm { border: 1px solid #fecaca; background: #fef2f2; color: var(--red); padding: 4px 8px; border-radius: 6px; cursor: pointer; font-size: 0.78rem; font-weight: 600; }
     .msg { padding: 11px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 0.9rem; font-weight: 500; }
     .msg.success { background: #d1fae5; color: #065f46; }
     .msg.error { background: #fee2e2; color: #991b1b; }
@@ -31,7 +34,8 @@
     .msg.info { background: #dbeafe; color: #1e40af; }
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 20px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+    .grid-3 .card, .grid-2 .card { margin-bottom: 0; }
     .card h2 { font-size: 1.05rem; margin-bottom: 14px; }
     .kpi-label { font-size: 0.85rem; color: var(--muted); }
     .kpi-value { font-size: 1.7rem; font-weight: 700; margin-top: 4px; }
@@ -48,12 +52,23 @@
     form.action-form p { margin-bottom: 10px; }
     form.action-form label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
     form.action-form input, form.action-form select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; background: #fff; }
+    .split-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .split-grid p { margin-bottom: 0; }
+    .participant-box { background: #f9fafb; border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+    .participant-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .participant-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+    .participant-row input[name="split_user"] { flex: 2; }
+    .participant-row input[name="split_amount"] { flex: 1; }
+    .hidden { display: none; }
     .btn-primary { width: 100%; padding: 9px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; margin-top: 4px; }
     .btn-green { background: var(--green); }
-    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; font-size: 0.82rem; text-transform: uppercase; }
-    .right { text-align: right; }
+    .btn-secondary { border: 1px solid var(--border); background: #fff; padding: 5px 10px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    .split-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .right { text-align: right; white-space: nowrap; }
     .empty { color: var(--muted); font-size: 0.9rem; }
   </style>
 </head>
@@ -65,8 +80,12 @@
         <p class="kpi-sub">Signed in as <strong>{{ request.user.username }}</strong></p>
       </div>
       <div class="nav-links">
+        <form class="month-form" method="get" action="{% url 'ledger:dashboard' %}">
+          <input type="month" name="month" value="{{ month_year }}" aria-label="Select month" />
+          <button class="btn-link" type="submit">View Month</button>
+        </form>
         {% if request.user.is_staff %}
-          <a href="/admin/">Admin Panel</a>
+          <a href="/admin/">Admin</a>
         {% endif %}
         <form method="post" action="{% url 'ledger:logout' %}">
           {% csrf_token %}
@@ -83,6 +102,7 @@
 
     <!-- Friend Autocomplete List -->
     <datalist id="known-friends">
+      <option value="{{ request.user.username }}"></option>
       {% for name in known_friends %}
         <option value="{{ name }}"></option>
       {% endfor %}
@@ -156,6 +176,43 @@
       </div>
     </section>
 
+    <!-- Shared Group Split Card -->
+    <section class="card">
+      <h2>+ Shared Group Split (2+ People)</h2>
+      <form class="action-form" method="post" action="{% url 'ledger:add_split' %}">
+        {% csrf_token %}
+        <div class="split-grid">
+          <p>{{ split_form.description.label_tag }}{{ split_form.description }}</p>
+          <p>{{ split_form.category.label_tag }}{{ split_form.category }}</p>
+          <p>{{ split_form.total_inr.label_tag }}{{ split_form.total_inr }}</p>
+          <p>{{ split_form.payer_name.label_tag }}{{ split_form.payer_name }}</p>
+          <p>{{ split_form.split_mode.label_tag }}{{ split_form.split_mode }}</p>
+          <p>{{ split_form.tx_date.label_tag }}{{ split_form.tx_date }}</p>
+        </div>
+
+        <div class="participant-box">
+          <div class="participant-header">
+            <strong style="font-size: 0.88rem;">Participants (include the payer if they shared the bill)</strong>
+            <button type="button" class="btn-secondary" id="add-participant-btn">+ Add Person</button>
+          </div>
+          <div id="participants-container">
+            <div class="participant-row">
+              <input type="text" name="split_user" list="known-friends" value="{{ request.user.username }}" placeholder="Participant name" required />
+              <input type="number" step="0.01" min="0.01" name="split_amount" class="custom-amt hidden" placeholder="Share (₹)" />
+              <button type="button" class="btn-danger-sm remove-row-btn">×</button>
+            </div>
+            <div class="participant-row">
+              <input type="text" name="split_user" list="known-friends" placeholder="Friend name (e.g., Aman)" required />
+              <input type="number" step="0.01" min="0.01" name="split_amount" class="custom-amt hidden" placeholder="Share (₹)" />
+              <button type="button" class="btn-danger-sm remove-row-btn">×</button>
+            </div>
+          </div>
+        </div>
+
+        <button class="btn-primary" type="submit">Record Shared Split</button>
+      </form>
+    </section>
+
     <!-- Action Forms Row 1: Personal Expense & 1-to-1 IOU -->
     <section class="grid-2">
       <div class="card">
@@ -202,34 +259,85 @@
     <section class="card">
       <h2>Recent Activity</h2>
       {% if recent_transactions %}
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Description</th>
-              <th>Category</th>
-              <th>Type</th>
-              <th>Paid By</th>
-              <th class="right">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for tx in recent_transactions %}
+        <div class="table-wrap">
+          <table>
+            <thead>
               <tr>
-                <td>{{ tx.tx_date }}</td>
-                <td>{{ tx.description }}</td>
-                <td>{{ tx.category }}</td>
-                <td>{{ tx.tx_type_label }}</td>
-                <td>{{ tx.payer_name }}</td>
-                <td class="right">₹{{ tx.total_inr }}</td>
+                <th>Date</th>
+                <th>Description & Split Breakdown</th>
+                <th>Category</th>
+                <th>Type</th>
+                <th>Paid By</th>
+                <th class="right">Total Bill</th>
+                <th class="right">Your Share</th>
+                <th class="right">Action</th>
               </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {% for tx in recent_transactions %}
+                <tr>
+                  <td>{{ tx.tx_date }}</td>
+                  <td>
+                    <strong>{{ tx.description }}</strong>
+                    <div class="split-meta">{{ tx.split_details }}</div>
+                  </td>
+                  <td>{{ tx.category }}</td>
+                  <td>{{ tx.tx_type_label }}</td>
+                  <td>{{ tx.payer_name }}</td>
+                  <td class="right">₹{{ tx.total_inr }}</td>
+                  <td class="right"><strong>{{ tx.your_share_inr }}</strong></td>
+                  <td class="right">
+                    <form method="post" action="{% url 'ledger:delete_transaction' tx.id %}" onsubmit="return confirm('Delete this transaction and all its splits?');">
+                      {% csrf_token %}
+                      <button class="btn-danger-sm" type="submit">Delete</button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       {% else %}
         <p class="empty">No transactions logged yet.</p>
       {% endif %}
     </section>
   </div>
+
+  <script>
+    const splitModeSelect = document.getElementById("id_split_mode");
+    const container = document.getElementById("participants-container");
+    const addBtn = document.getElementById("add-participant-btn");
+
+    function syncAmountInputs() {
+      const isCustom = splitModeSelect.value === "CUSTOM";
+      container.querySelectorAll(".custom-amt").forEach((input) => {
+        input.classList.toggle("hidden", !isCustom);
+        input.required = isCustom;
+      });
+    }
+
+    addBtn.addEventListener("click", () => {
+      const row = document.createElement("div");
+      row.className = "participant-row";
+      row.innerHTML = `
+        <input type="text" name="split_user" list="known-friends" placeholder="Friend name" required />
+        <input type="number" step="0.01" min="0.01" name="split_amount" class="custom-amt" placeholder="Share (₹)" />
+        <button type="button" class="btn-danger-sm remove-row-btn">×</button>
+      `;
+      container.appendChild(row);
+      syncAmountInputs();
+    });
+
+    container.addEventListener("click", (e) => {
+      if (e.target.classList.contains("remove-row-btn")) {
+        if (container.querySelectorAll(".participant-row").length > 2) {
+          e.target.closest(".participant-row").remove();
+        }
+      }
+    });
+
+    splitModeSelect.addEventListener("change", syncAmountInputs);
+    syncAmountInputs();
+  </script>
 </body>
 </html>

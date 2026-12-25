@@ -1,3 +1,5 @@
+from decimal import Decimal, InvalidOperation
+
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -8,20 +10,25 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import (
+    MONTH_RE,
     BudgetForm,
     IouForm,
     PersonalExpenseForm,
     SettlementForm,
+    SharedSplitForm,
     SignupForm,
 )
 from .models import Budget, Transaction, User
 from .services import (
+    calculate_equal_splits,
     create_transaction,
+    delete_user_transaction,
     format_inr,
     get_account_summary,
     get_monthly_budget_summary,
     get_net_friend_balances,
     get_or_create_ghost_friend,
+    resolve_participant,
     rupees_to_paise,
     seed_demo_account,
 )
@@ -90,25 +97,41 @@ def demo_login_view(request):
 def dashboard(request):
     user = request.user
     today = timezone.localdate()
-    month_year = request.GET.get("month") or today.strftime("%Y-%m")
+    raw_month = (request.GET.get("month") or "").strip()
+    month_year = raw_month if MONTH_RE.match(raw_month) else today.strftime("%Y-%m")
 
     recent_qs = (
         Transaction.objects.filter(Q(payer=user) | Q(splits__user=user))
         .select_related("payer")
+        .prefetch_related("splits__user")
         .distinct()
-        .order_by("-tx_date", "-id")[:15]
+        .order_by("-tx_date", "-id")[:20]
     )
-    recent_transactions = [
-        {
-            "description": tx.description,
-            "category": tx.category,
-            "tx_type_label": tx.get_tx_type_display(),
-            "payer_name": tx.payer.username,
-            "tx_date": tx.tx_date,
-            "total_inr": format_inr(tx.total_paise),
-        }
-        for tx in recent_qs
-    ]
+    recent_transactions = []
+    for tx in recent_qs:
+        tx_splits = list(tx.splits.all())
+        if tx.tx_type == Transaction.TxType.SETTLEMENT:
+            your_share_inr = "—"
+        else:
+            my_split = next((s.share_paise for s in tx_splits if s.user_id == user.id), 0)
+            your_share_inr = f"₹{format_inr(my_split)}"
+
+        split_details = ", ".join(
+            f"{s.user.username}: ₹{format_inr(s.share_paise)}" for s in tx_splits
+        )
+        recent_transactions.append(
+            {
+                "id": tx.id,
+                "description": tx.description,
+                "category": tx.category,
+                "tx_type_label": tx.get_tx_type_display(),
+                "payer_name": tx.payer.username,
+                "tx_date": tx.tx_date,
+                "total_inr": format_inr(tx.total_paise),
+                "your_share_inr": your_share_inr,
+                "split_details": split_details,
+            }
+        )
 
     known_friends = list(
         User.objects.exclude(id=user.id)
@@ -130,6 +153,9 @@ def dashboard(request):
         "known_friends": known_friends,
         "expense_form": PersonalExpenseForm(initial={"tx_date": today}),
         "iou_form": IouForm(initial={"tx_date": today}),
+        "split_form": SharedSplitForm(
+            initial={"tx_date": today, "payer_name": user.username}
+        ),
         "settlement_form": SettlementForm(initial={"tx_date": today}),
         "budget_form": BudgetForm(initial={"month_year": month_year}),
     }
@@ -202,6 +228,77 @@ def add_iou(request):
 
 @login_required
 @require_POST
+def add_split(request):
+    form = SharedSplitForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Please check the Shared Split fields and try again.")
+        return redirect("ledger:dashboard")
+
+    total_paise = rupees_to_paise(form.cleaned_data["total_inr"])
+    split_mode = form.cleaned_data["split_mode"]
+    raw_names = request.POST.getlist("split_user")
+    raw_amounts = request.POST.getlist("split_amount")
+
+    try:
+        payer_raw = form.cleaned_data["payer_name"].strip()
+        payer = (
+            resolve_participant(payer_raw, request.user)
+            if payer_raw
+            else request.user
+        )
+
+        # Pair up non-blank participant rows
+        entries = []
+        for idx, name in enumerate(raw_names):
+            clean = name.strip()
+            if not clean:
+                continue
+            amt = raw_amounts[idx].strip() if idx < len(raw_amounts) else ""
+            entries.append((clean, amt))
+
+        if len(entries) < 2:
+            raise ValidationError("Enter at least 2 participants for a shared split.")
+
+        if split_mode == "EQUAL":
+            participants = [
+                resolve_participant(name, request.user) for name, _ in entries
+            ]
+            splits = calculate_equal_splits(total_paise, participants)
+        else:
+            splits = []
+            for name, amt_str in entries:
+                if not amt_str:
+                    raise ValidationError(f"Enter a custom rupee amount for {name}.")
+                try:
+                    amt_dec = Decimal(amt_str)
+                except InvalidOperation:
+                    raise ValidationError(f"Invalid amount '{amt_str}' for {name}.")
+                if amt_dec <= 0:
+                    raise ValidationError(f"Amount for {name} must be greater than zero.")
+                participant = resolve_participant(name, request.user)
+                splits.append((participant, rupees_to_paise(amt_dec)))
+
+        create_transaction(
+            payer=payer,
+            description=form.cleaned_data["description"].strip(),
+            category=form.cleaned_data["category"].strip(),
+            tx_type=Transaction.TxType.SPLIT,
+            total_paise=total_paise,
+            splits=splits,
+            tx_date=form.cleaned_data["tx_date"],
+        )
+        messages.success(
+            request,
+            f"Recorded shared split '{form.cleaned_data['description']}' (₹{format_inr(total_paise)} across {len(splits)} people).",
+        )
+    except ValidationError as exc:
+        messages.error(request, exc.message)
+
+    return redirect("ledger:dashboard")
+
+
+@login_required
+@require_POST
 def add_settlement(request):
     form = SettlementForm(request.POST)
     if form.is_valid():
@@ -235,7 +332,6 @@ def add_settlement(request):
                 tx_date=form.cleaned_data["tx_date"],
             )
 
-            # Check if settlement flipped the balance direction (overpayment notice)
             after_map = {
                 b["friend"].id: b["net_paise"]
                 for b in get_net_friend_balances(request.user)
@@ -280,4 +376,15 @@ def set_budget(request):
         )
     else:
         messages.error(request, "Invalid budget input. Use YYYY-MM for month and a positive limit.")
+    return redirect("ledger:dashboard")
+
+
+@login_required
+@require_POST
+def delete_transaction(request, tx_id):
+    try:
+        deleted_label = delete_user_transaction(request.user, tx_id)
+        messages.info(request, f"Deleted transaction: {deleted_label}.")
+    except ValidationError as exc:
+        messages.error(request, exc.message)
     return redirect("ledger:dashboard")

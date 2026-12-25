@@ -12,6 +12,7 @@ from .services import (
     get_monthly_budget_summary,
     get_net_friend_balances,
     rupees_to_paise,
+    calculate_equal_splits,
 )
 
 
@@ -177,3 +178,59 @@ class LedgerAccountingTests(TestCase):
             summary["net_wallet_outflow_paise"],
             summary["true_spend_paise"] + summary["net_friend_float_paise"],
         )        
+    def test_equal_split_distributes_odd_paise_deterministically(self):
+        # ₹100.00 (10000 paise) split 3 ways -> 3334 + 3333 + 3333 = 10000
+        splits = calculate_equal_splits(10000, [self.aryan, self.aman, self.priya])
+        shares = [share for _, share in splits]
+        self.assertEqual(shares, [3334, 3333, 3333])
+        self.assertEqual(sum(shares), 10000)
+
+    def test_shared_split_equal_custom_and_delete_flow(self):
+        self.client.force_login(self.aryan)
+
+        # Equal 3-way split of ₹100.00 (tests odd-paisa handling end-to-end)
+        self.client.post(
+            reverse("ledger:add_split"),
+            {
+                "description": "Chai & samosas",
+                "category": "Food",
+                "total_inr": "100.00",
+                "payer_name": "aryan",
+                "split_mode": "EQUAL",
+                "split_user": ["aryan", "aman", "priya"],
+                "split_amount": ["", "", ""],
+            },
+        )
+        # Custom 2-way split paid by Priya (₹300 total: ₹100 Aryan, ₹200 Priya)
+        self.client.post(
+            reverse("ledger:add_split"),
+            {
+                "description": "Lab printouts",
+                "category": "Books",
+                "total_inr": "300.00",
+                "payer_name": "priya",
+                "split_mode": "CUSTOM",
+                "split_user": ["aryan", "priya"],
+                "split_amount": ["100.00", "200.00"],
+            },
+        )
+
+        summary = get_account_summary(self.aryan)
+        self.assertEqual(summary["net_wallet_outflow_paise"], 10000)
+        self.assertEqual(summary["true_spend_paise"], 13334)       # ₹33.34 + ₹100.00
+        self.assertEqual(summary["net_friend_float_paise"], -3334) # Aman +33.33, Priya -66.67
+        self.assertEqual(
+            summary["net_wallet_outflow_paise"],
+            summary["true_spend_paise"] + summary["net_friend_float_paise"],
+        )
+
+        # Delete the first transaction and confirm identity still holds
+        tx = Transaction.objects.get(description="Chai & samosas")
+        self.client.post(reverse("ledger:delete_transaction", args=[tx.id]))
+        self.assertEqual(Transaction.objects.count(), 1)
+
+        after = get_account_summary(self.aryan)
+        self.assertEqual(
+            after["net_wallet_outflow_paise"],
+            after["true_spend_paise"] + after["net_friend_float_paise"],
+        )    

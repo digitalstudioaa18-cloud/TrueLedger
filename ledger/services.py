@@ -296,3 +296,51 @@ def seed_demo_account() -> User:
         )
 
     return demo
+def resolve_participant(name: str, current_user) -> User:
+    """Resolve a participant name to either the logged-in user or a friend/Ghost Contact."""
+    clean_name = name.strip()
+    if not clean_name:
+        raise ValidationError("Participant name cannot be empty.")
+    if clean_name.lower() == current_user.username.lower():
+        return current_user
+    return get_or_create_ghost_friend(clean_name, current_user)
+
+
+def calculate_equal_splits(total_paise: int, participants: list) -> list[tuple]:
+    """
+    Split `total_paise` evenly across `participants`, distributing any remainder
+    paise (+1 each) to the earliest participants so the sum always equals `total_paise`.
+    """
+    if total_paise <= 0:
+        raise ValidationError("Total amount must be greater than zero.")
+    if len(participants) < 2:
+        raise ValidationError("A shared split requires at least 2 participants.")
+
+    ids = [u.id for u in participants]
+    if len(ids) != len(set(ids)):
+        raise ValidationError("Duplicate participant found in the split.")
+    if total_paise < len(participants):
+        raise ValidationError("Total amount is too small to split across everyone.")
+
+    base, remainder = divmod(total_paise, len(participants))
+    return [
+        (user, base + (1 if idx < remainder else 0))
+        for idx, user in enumerate(participants)
+    ]
+
+
+def delete_user_transaction(user, tx_id: int) -> str:
+    """
+    Delete a transaction only if `user` is the payer or one of its participants.
+    CASCADE automatically removes all linked LedgerSplit rows in one step.
+    """
+    tx = (
+        Transaction.objects.filter(Q(payer=user) | Q(splits__user=user), id=tx_id)
+        .distinct()
+        .first()
+    )
+    if tx is None:
+        raise ValidationError("Transaction not found or you do not have permission to delete it.")
+    label = f"{tx.description} (₹{format_inr(tx.total_paise)})"
+    tx.delete()
+    return label
