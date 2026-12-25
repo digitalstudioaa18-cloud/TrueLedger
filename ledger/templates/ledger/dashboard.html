@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrueLedger — Dashboard</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --green: #059669;
+      --red: #dc2626;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .container { max-width: 1000px; margin: 0 auto; padding: 24px 16px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+    header h1 { font-size: 1.5rem; letter-spacing: -0.02em; }
+    .pill { background: #dbeafe; color: #1d4ed8; padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
+    .nav-links a { color: var(--accent); text-decoration: none; font-size: 0.9rem; margin-left: 14px; font-weight: 500; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .card h2 { font-size: 1.05rem; margin-bottom: 14px; }
+    .kpi-label { font-size: 0.85rem; color: var(--muted); }
+    .kpi-value { font-size: 1.7rem; font-weight: 700; margin-top: 4px; }
+    .kpi-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    .green { color: var(--green); }
+    .red { color: var(--red); }
+    .budget-row { margin-bottom: 16px; }
+    .budget-row:last-child { margin-bottom: 0; }
+    .budget-head { display: flex; justify-content: space-between; font-size: 0.92rem; margin-bottom: 6px; }
+    .bar-bg { background: #e5e7eb; height: 8px; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+    .bar-fill.over { background: var(--red); }
+    .friend-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .friend-row:last-child { border-bottom: none; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.82rem; text-transform: uppercase; }
+    .right { text-align: right; }
+    .empty { color: var(--muted); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>TrueLedger <span class="pill">{{ month_year }}</span></h1>
+        <p class="kpi-sub">Signed in as <strong>{{ request.user.username }}</strong></p>
+      </div>
+      <div class="nav-links">
+        <a href="/admin/">Admin Panel</a>
+      </div>
+    </header>
+
+    <!-- Double-Entry KPI Cards -->
+    <section class="grid-3">
+      <div class="card">
+        <div class="kpi-label">Net Wallet Outflow</div>
+        <div class="kpi-value">₹{{ summary.net_wallet_outflow_inr }}</div>
+        <div class="kpi-sub">Cash left your wallet minus repayments</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">True Personal Spend</div>
+        <div class="kpi-value">₹{{ summary.true_spend_inr }}</div>
+        <div class="kpi-sub">Your actual consumption share</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Net Friend Float</div>
+        <div class="kpi-value {% if summary.friend_float_is_negative %}red{% else %}green{% endif %}">
+          {% if summary.friend_float_is_negative %}-{% else %}+{% endif %}₹{{ summary.net_friend_float_inr }}
+        </div>
+        <div class="kpi-sub">
+          {% if summary.friend_float_is_negative %}Net amount you owe friends{% else %}Net amount friends owe you{% endif %}
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <!-- Monthly Budgets -->
+      <div class="card">
+        <h2>Monthly Budgets ({{ month_year }})</h2>
+        {% if budgets %}
+          {% for b in budgets %}
+            <div class="budget-row">
+              <div class="budget-head">
+                <strong>{{ b.category }}</strong>
+                <span>₹{{ b.spent_inr }} / ₹{{ b.limit_inr }} ({{ b.percent_used }}%)</span>
+              </div>
+              <div class="bar-bg">
+                <div class="bar-fill {% if b.is_over_budget %}over{% endif %}" style="width: {{ b.bar_width }}%;"></div>
+              </div>
+              <div class="kpi-sub">
+                {% if b.is_over_budget %}
+                  <span class="red">Over budget by ₹{{ b.remaining_inr }}</span>
+                {% else %}
+                  ₹{{ b.remaining_inr }} remaining
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <p class="empty">No budgets set for {{ month_year }} yet.</p>
+        {% endif %}
+      </div>
+
+      <!-- Active Friend Balances -->
+      <div class="card">
+        <h2>Open Friend Balances</h2>
+        {% if friend_balances %}
+          {% for fb in friend_balances %}
+            <div class="friend-row">
+              <strong>{{ fb.friend.username }}</strong>
+              {% if fb.owes_you %}
+                <span class="green">Owes you ₹{{ fb.abs_inr }}</span>
+              {% else %}
+                <span class="red">You owe ₹{{ fb.abs_inr }}</span>
+              {% endif %}
+            </div>
+          {% endfor %}
+        {% else %}
+          <p class="empty">All settled up — no open friend balances.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- Recent Transactions -->
+    <section class="card">
+      <h2>Recent Activity</h2>
+      {% if recent_transactions %}
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Description</th>
+              <th>Category</th>
+              <th>Type</th>
+              <th>Paid By</th>
+              <th class="right">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tx in recent_transactions %}
+              <tr>
+                <td>{{ tx.tx_date }}</td>
+                <td>{{ tx.description }}</td>
+                <td>{{ tx.category }}</td>
+                <td>{{ tx.tx_type_label }}</td>
+                <td>{{ tx.payer_name }}</td>
+                <td class="right">₹{{ tx.total_inr }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="empty">No transactions logged yet.</p>
+      {% endif %}
+    </section>
+  </div>
+</body>
+</html>

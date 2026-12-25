@@ -1,3 +1,156 @@
+from datetime import date
+
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
-# Create your tests here.
+from .models import Budget, Transaction, User
+from .services import (
+    create_transaction,
+    get_account_summary,
+    get_monthly_budget_summary,
+    get_net_friend_balances,
+)
+
+
+class LedgerAccountingTests(TestCase):
+    def setUp(self):
+        self.aryan = User.objects.create_user(username="aryan", password="password123")
+        self.aman = User.objects.create_user(username="aman", password="password123")
+        self.priya = User.objects.create_user(username="priya", is_ghost=True)
+        self.rohan = User.objects.create_user(username="rohan", is_ghost=True)
+        self.kabir = User.objects.create_user(username="kabir", is_ghost=True)
+
+        Budget.objects.create(
+            user=self.aryan, category="Food", month_year="2026-12", limit_paise=500000
+        )
+        Budget.objects.create(
+            user=self.aryan, category="Travel", month_year="2026-12", limit_paise=200000
+        )
+
+    def test_full_accounting_identity_and_settlements(self):
+        # 1. Personal coffee (₹120)
+        create_transaction(
+            payer=self.aryan,
+            description="Canteen coffee",
+            category="Food",
+            tx_type=Transaction.TxType.EXPENSE,
+            total_paise=12000,
+            splits=[(self.aryan, 12000)],
+            tx_date=date(2026, 12, 20),
+        )
+        # 2. 1-to-1 IOU: Auto fare for Aman (₹250)
+        create_transaction(
+            payer=self.aryan,
+            description="Auto fare for Aman",
+            category="Travel",
+            tx_type=Transaction.TxType.IOU,
+            total_paise=25000,
+            splits=[(self.aman, 25000)],
+            tx_date=date(2026, 12, 21),
+        )
+        # 3. 4-way dinner split (₹2,000)
+        create_transaction(
+            payer=self.aryan,
+            description="Hostel group dinner",
+            category="Food",
+            tx_type=Transaction.TxType.SPLIT,
+            total_paise=200000,
+            splits=[
+                (self.aryan, 50000),
+                (self.aman, 50000),
+                (self.priya, 50000),
+                (self.rohan, 50000),
+            ],
+            tx_date=date(2026, 12, 22),
+        )
+        # 4. Priya pays for movies (₹400 split 2 ways)
+        create_transaction(
+            payer=self.priya,
+            description="Movie tickets",
+            category="Entertainment",
+            tx_type=Transaction.TxType.SPLIT,
+            total_paise=40000,
+            splits=[(self.aryan, 20000), (self.priya, 20000)],
+            tx_date=date(2026, 12, 25),
+        )
+        # 5. Aman partially repays ₹300
+        create_transaction(
+            payer=self.aman,
+            description="Aman partial repayment",
+            category="Settlement",
+            tx_type=Transaction.TxType.SETTLEMENT,
+            total_paise=30000,
+            splits=[(self.aryan, 30000)],
+            tx_date=date(2026, 12, 26),
+        )
+        # 6. Kabir pays ₹600 cab split 2 ways
+        create_transaction(
+            payer=self.kabir,
+            description="Shared cab",
+            category="Travel",
+            tx_type=Transaction.TxType.SPLIT,
+            total_paise=60000,
+            splits=[(self.kabir, 30000), (self.aryan, 30000)],
+            tx_date=date(2026, 12, 27),
+        )
+        # 7. Aryan repays Kabir ₹300
+        create_transaction(
+            payer=self.aryan,
+            description="Repaid Kabir",
+            category="Settlement",
+            tx_type=Transaction.TxType.SETTLEMENT,
+            total_paise=30000,
+            splits=[(self.kabir, 30000)],
+            tx_date=date(2026, 12, 28),
+        )
+
+        # Verify True-Share monthly budgets
+        budgets = {
+            b["category"]: b
+            for b in get_monthly_budget_summary(self.aryan, "2026-12")
+        }
+        self.assertEqual(budgets["Food"]["spent_paise"], 62000)    # ₹620
+        self.assertEqual(budgets["Travel"]["spent_paise"], 30000)  # ₹300 (Kabir's cab only)
+
+        # Verify Double-Entry Identity Check: Outflow = True Spend + Net Float
+        summary = get_account_summary(self.aryan)
+        self.assertEqual(summary["net_wallet_outflow_paise"], 237000)
+        self.assertEqual(summary["true_spend_paise"], 112000)
+        self.assertEqual(summary["net_friend_float_paise"], 125000)
+        self.assertEqual(
+            summary["net_wallet_outflow_paise"],
+            summary["true_spend_paise"] + summary["net_friend_float_paise"],
+        )
+
+        # Verify active friend balances (Kabir settled to 0, so hidden)
+        balances = {
+            b["friend"].username: b["net_paise"]
+            for b in get_net_friend_balances(self.aryan)
+        }
+        self.assertEqual(
+            balances,
+            {"rohan": 50000, "aman": 45000, "priya": 30000},
+        )
+
+    def test_unbalanced_splits_are_rejected_and_nothing_saves(self):
+        with self.assertRaises(ValidationError):
+            create_transaction(
+                payer=self.priya,
+                description="Broken movie split",
+                category="Entertainment",
+                tx_type=Transaction.TxType.SPLIT,
+                total_paise=40000,
+                splits=[(self.aryan, 20000)],  # Missing Priya's ₹200 share
+            )
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_self_settlement_is_blocked(self):
+        with self.assertRaises(ValidationError):
+            create_transaction(
+                payer=self.aryan,
+                description="Paying myself",
+                category="Settlement",
+                tx_type=Transaction.TxType.SETTLEMENT,
+                total_paise=10000,
+                splits=[(self.aryan, 10000)],
+            )
