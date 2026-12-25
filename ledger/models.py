@@ -6,19 +6,27 @@ from django.utils import timezone
 
 
 class User(AbstractUser):
-    """Registered users and unregistered Ghost Contacts share one table."""
-
-    email = models.EmailField(unique=True, null=True, blank=True)
     is_ghost = models.BooleanField(default=False)
+    is_demo = models.BooleanField(default=False)
+    display_name = models.CharField(max_length=150, blank=True, default="")
+    created_by = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="ghost_contacts",
+    )
 
-    def save(self, *args, **kwargs):
-        # Store blank form input as NULL so multiple email-less ghost contacts stay valid
-        if self.email == "":
-            self.email = None
-        super().save(*args, **kwargs)
+    @property
+    def label(self) -> str:
+        return self.display_name or self.username
 
-    def __str__(self):
-        return f"{self.username} (Ghost)" if self.is_ghost else self.username
+    @property
+    def input_ref(self) -> str:
+        return self.label if self.is_ghost else f"@{self.username}"
+
+    def __str__(self) -> str:
+        return self.label
 
 
 class Budget(models.Model):

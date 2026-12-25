@@ -132,6 +132,8 @@ class SignupForm(forms.Form):
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
+        if username.lower().startswith(("demo_", "ghost_")):
+            raise forms.ValidationError("Usernames cannot start with 'demo_' or 'ghost_'.")
         if User.objects.filter(username__iexact=username).exists():
             raise forms.ValidationError("That username is already taken.")
         return username

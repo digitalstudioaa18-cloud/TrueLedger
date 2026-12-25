@@ -6,94 +6,385 @@
   <title>TrueLedger — Dashboard</title>
   <style>
     :root {
-      --bg: #f4f6f9;
+      --bg: #f1f5f9;
       --card: #ffffff;
-      --text: #111827;
-      --muted: #6b7280;
+      --surface: #f8fafc;
+      --text: #0f172a;
+      --muted: #64748b;
       --accent: #2563eb;
+      --accent-dark: #1d4ed8;
+      --accent-soft: #eff6ff;
       --green: #059669;
+      --green-soft: #ecfdf5;
       --red: #dc2626;
-      --border: #e5e7eb;
+      --red-soft: #fef2f2;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --border: #e2e8f0;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
-    .container { max-width: 1080px; margin: 0 auto; padding: 24px 16px; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
-    header h1 { font-size: 1.5rem; letter-spacing: -0.02em; }
-    .pill { background: #dbeafe; color: #1d4ed8; padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
-    .nav-links { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .nav-links a { color: var(--accent); text-decoration: none; font-size: 0.9rem; font-weight: 500; }
-    .month-form { display: flex; align-items: center; gap: 6px; }
-    .month-form input { padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; background: #fff; }
-    .btn-link { border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; color: var(--text); background: var(--card); }
-    .btn-danger-sm { border: 1px solid #fecaca; background: #fef2f2; color: var(--red); padding: 4px 8px; border-radius: 6px; cursor: pointer; font-size: 0.78rem; font-weight: 600; }
-    .msg { padding: 11px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 0.9rem; font-weight: 500; }
-    .msg.success { background: #d1fae5; color: #065f46; }
-    .msg.error { background: #fee2e2; color: #991b1b; }
-    .msg.warning { background: #fef3c7; color: #92400e; }
-    .msg.info { background: #dbeafe; color: #1e40af; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 20px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    /* Top Navigation Bar */
+    .topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #1e40af);
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.9rem;
+      display: grid;
+      place-items: center;
+      letter-spacing: -0.03em;
+    }
+    .brand h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 0.78rem; color: var(--muted); }
+    .nav-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .month-form {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      padding: 4px 6px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .month-form input {
+      border: none;
+      background: transparent;
+      font-size: 0.85rem;
+      color: var(--text);
+      font-weight: 500;
+      padding: 2px 4px;
+    }
+    .btn-ghost {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn-ghost:hover { background: var(--surface); border-color: #cbd5e1; }
+    .user-chip {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--accent-dark);
+      background: var(--accent-soft);
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+
+    /* Main Layout */
+    .container { max-width: 1120px; margin: 0 auto; padding: 24px 20px 48px; }
+    .msg {
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      border: 1px solid transparent;
+    }
+    .msg.success { background: var(--green-soft); color: #065f46; border-color: #a7f3d0; }
+    .msg.error { background: var(--red-soft); color: #991b1b; border-color: #fecaca; }
+    .msg.warning { background: var(--amber-soft); color: #92400e; border-color: #fde68a; }
+    .msg.info { background: var(--accent-soft); color: #1e40af; border-color: #bfdbfe; }
+
+    /* KPI Strip */
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; margin-bottom: 20px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
     .grid-3 .card, .grid-2 .card { margin-bottom: 0; }
-    .card h2 { font-size: 1.05rem; margin-bottom: 14px; }
-    .kpi-label { font-size: 0.85rem; color: var(--muted); }
-    .kpi-value { font-size: 1.7rem; font-weight: 700; margin-top: 4px; }
+    .kpi-card { position: relative; overflow: hidden; }
+    .kpi-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--accent);
+    }
+    .kpi-card.kpi-spend::before { background: #6366f1; }
+    .kpi-card.kpi-float-pos::before { background: var(--green); }
+    .kpi-card.kpi-float-neg::before { background: var(--red); }
+    .kpi-label { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .kpi-value { font-size: 1.85rem; font-weight: 800; letter-spacing: -0.03em; margin-top: 6px; }
     .kpi-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    .identity-bar {
+      background: var(--card);
+      border: 1px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 9px 14px;
+      margin-bottom: 20px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .identity-bar strong { color: var(--text); }
+    .identity-tag {
+      background: var(--green-soft);
+      color: var(--green);
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+    }
+
+    /* Section Headings */
+    .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 8px; }
+    .card-head h2 { font-size: 1.02rem; font-weight: 700; }
+    .pill-muted {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
     .green { color: var(--green); }
     .red { color: var(--red); }
-    .budget-row { margin-bottom: 16px; }
-    .budget-row:last-child { margin-bottom: 0; }
-    .budget-head { display: flex; justify-content: space-between; font-size: 0.92rem; margin-bottom: 6px; }
-    progress.budget-bar { width: 100%; height: 10px; accent-color: var(--accent); }
-    progress.budget-bar.over { accent-color: var(--red); }
-    .friend-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
-    .friend-row:last-child { border-bottom: none; }
-    form.action-form p { margin-bottom: 10px; }
-    form.action-form label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
-    form.action-form input, form.action-form select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; background: #fff; }
-    .split-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }
-    .split-grid p { margin-bottom: 0; }
-    .participant-box { background: #f9fafb; border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
-    .participant-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+
+    /* Budgets */
+    .budget-row { padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .budget-row:first-of-type { padding-top: 0; }
+    .budget-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .budget-head { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 7px; }
+    .bar-track { height: 9px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .bar-fill {
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, #3b82f6, #2563eb);
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+    .bar-fill.over { background: linear-gradient(90deg, #f87171, #dc2626); }
+
+    /* Friend Balances */
+    .friend-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+    }
+    .friend-row:first-of-type { padding-top: 0; }
+    .friend-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .friend-left { display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 0.85rem;
+      color: var(--accent-dark);
+      text-transform: uppercase;
+    }
+    .friend-right { display: flex; align-items: center; gap: 10px; }
+    .btn-settle {
+      border: 1px solid #a7f3d0;
+      background: var(--green-soft);
+      color: #065f46;
+      padding: 4px 10px;
+      border-radius: 7px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-settle:hover { background: #d1fae5; }
+
+    /* Tabbed Action Workspace */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); border-color: #cbd5e1; }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Forms */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    form.action-form p { margin: 0; }
+    form.action-form label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    form.action-form input, form.action-form select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 0.9rem;
+      background: #fff;
+      color: var(--text);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    form.action-form input:focus, form.action-form select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    .participant-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .participant-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
     .participant-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
     .participant-row input[name="split_user"] { flex: 2; }
     .participant-row input[name="split_amount"] { flex: 1; }
     .hidden { display: none; }
-    .btn-primary { width: 100%; padding: 9px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; margin-top: 4px; }
+    .btn-primary {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-primary:hover { background: var(--accent-dark); }
     .btn-green { background: var(--green); }
-    .btn-secondary { border: 1px solid var(--border); background: #fff; padding: 5px 10px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-green:hover { background: #047857; }
+    .btn-danger-sm {
+      border: 1px solid #fecaca;
+      background: var(--red-soft);
+      color: var(--red);
+      padding: 5px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .btn-danger-sm:hover { background: #fee2e2; }
+
+    /* Activity Table */
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
-    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface); }
+    tbody tr:hover { background: #f8fafc; }
     .split-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .type-badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      white-space: nowrap;
+    }
     .right { text-align: right; white-space: nowrap; }
-    .empty { color: var(--muted); font-size: 0.9rem; }
+    .empty { color: var(--muted); font-size: 0.9rem; padding: 6px 0; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div>
-        <h1>TrueLedger <span class="pill">{{ month_year }}</span></h1>
-        <p class="kpi-sub">Signed in as <strong>{{ request.user.username }}</strong></p>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">TL</div>
+        <div>
+          <h1>TrueLedger</h1>
+          <div class="brand-sub">True-Share Expense &amp; IOU Ledger</div>
+        </div>
       </div>
-      <div class="nav-links">
+      <div class="nav-controls">
         <form class="month-form" method="get" action="{% url 'ledger:dashboard' %}">
           <input type="month" name="month" value="{{ month_year }}" aria-label="Select month" />
-          <button class="btn-link" type="submit">View Month</button>
+          <button class="btn-ghost" type="submit">Go</button>
         </form>
+        <span class="user-chip">{{ request.user.label }}</span>
         {% if request.user.is_staff %}
-          <a href="/admin/">Admin</a>
+          <a class="btn-ghost" href="/admin/">Admin</a>
         {% endif %}
         <form method="post" action="{% url 'ledger:logout' %}">
           {% csrf_token %}
-          <button class="btn-link" type="submit">Log Out</button>
+          <button class="btn-ghost" type="submit">Log Out</button>
         </form>
       </div>
-    </header>
+    </div>
+  </header>
 
+  <main class="container">
     {% if messages %}
       {% for message in messages %}
         <div class="msg {{ message.tags }}">{{ message }}</div>
@@ -102,7 +393,7 @@
 
     <!-- Friend Autocomplete List -->
     <datalist id="known-friends">
-      <option value="{{ request.user.username }}"></option>
+      <option value="{{ request.user.label }}"></option>
       {% for name in known_friends %}
         <option value="{{ name }}"></option>
       {% endfor %}
@@ -110,17 +401,17 @@
 
     <!-- Double-Entry KPI Cards -->
     <section class="grid-3">
-      <div class="card">
+      <div class="card kpi-card">
         <div class="kpi-label">Net Wallet Outflow</div>
         <div class="kpi-value">₹{{ summary.net_wallet_outflow_inr }}</div>
-        <div class="kpi-sub">Cash left your wallet minus repayments</div>
+        <div class="kpi-sub">Total cash paid out minus repayments received</div>
       </div>
-      <div class="card">
+      <div class="card kpi-card kpi-spend">
         <div class="kpi-label">True Personal Spend</div>
         <div class="kpi-value">₹{{ summary.true_spend_inr }}</div>
-        <div class="kpi-sub">Your actual consumption share</div>
+        <div class="kpi-sub">Your actual consumption share across all bills</div>
       </div>
-      <div class="card">
+      <div class="card kpi-card {% if summary.friend_float_is_negative %}kpi-float-neg{% else %}kpi-float-pos{% endif %}">
         <div class="kpi-label">Net Friend Float</div>
         <div class="kpi-value {% if summary.friend_float_is_negative %}red{% else %}green{% endif %}">
           {% if summary.friend_float_is_negative %}-{% else %}+{% endif %}₹{{ summary.net_friend_float_inr }}
@@ -131,10 +422,23 @@
       </div>
     </section>
 
-    <!-- Live Budgets + Friend Balances -->
+    <div class="identity-bar">
+      <span>
+        Accounting Identity:
+        <strong>₹{{ summary.net_wallet_outflow_inr }}</strong> (Outflow) =
+        <strong>₹{{ summary.true_spend_inr }}</strong> (True Spend) +
+        <strong>{% if summary.friend_float_is_negative %}-{% else %}+{% endif %}₹{{ summary.net_friend_float_inr }}</strong> (Net Float)
+      </span>
+      <span class="identity-tag">Double-Entry Balanced ✓</span>
+    </div>
+
+    <!-- Monthly Budgets & Friend Balances -->
     <section class="grid-2">
       <div class="card">
-        <h2>Monthly Budgets ({{ month_year }})</h2>
+        <div class="card-head">
+          <h2>Monthly Budgets</h2>
+          <span class="pill-muted">{{ month_year }}</span>
+        </div>
         {% if budgets %}
           {% for b in budgets %}
             <div class="budget-row">
@@ -142,7 +446,9 @@
                 <strong>{{ b.category }}</strong>
                 <span>₹{{ b.spent_inr }} / ₹{{ b.limit_inr }} ({{ b.percent_used }}%)</span>
               </div>
-              <progress class="budget-bar {% if b.is_over_budget %}over{% endif %}" value="{{ b.bar_width }}" max="100"></progress>
+              <div class="bar-track">
+                <div class="bar-fill {% if b.is_over_budget %}over{% endif %}" data-width="{{ b.bar_width }}"></div>
+              </div>
               <div class="kpi-sub">
                 {% if b.is_over_budget %}
                   <span class="red">Over budget by ₹{{ b.remaining_inr }}</span>
@@ -153,21 +459,39 @@
             </div>
           {% endfor %}
         {% else %}
-          <p class="empty">No budgets set for {{ month_year }} yet.</p>
+          <p class="empty">No budgets set for {{ month_year }}. Switch to the <strong>Monthly Budget</strong> tab below to add one.</p>
         {% endif %}
       </div>
 
       <div class="card">
-        <h2>Open Friend Balances</h2>
+        <div class="card-head">
+          <h2>Open Friend Balances</h2>
+          <span class="pill-muted">{{ friend_balances|length }} active</span>
+        </div>
         {% if friend_balances %}
           {% for fb in friend_balances %}
             <div class="friend-row">
-              <strong>{{ fb.friend.username }}</strong>
-              {% if fb.owes_you %}
-                <span class="green">Owes you ₹{{ fb.abs_inr }}</span>
-              {% else %}
-                <span class="red">You owe ₹{{ fb.abs_inr }}</span>
-              {% endif %}
+              <div class="friend-left">
+                <div class="avatar">{{ fb.friend.label|slice:":1" }}</div>
+                <div>
+                  <strong>{{ fb.friend.label }}</strong>
+                  <div class="kpi-sub">
+                    {% if fb.owes_you %}Owes you{% else %}You owe{% endif %}
+                  </div>
+                </div>
+              </div>
+              <div class="friend-right">
+                <strong class="{% if fb.owes_you %}green{% else %}red{% endif %}">₹{{ fb.abs_inr }}</strong>
+                <button
+                  type="button"
+                  class="btn-settle quick-settle-btn"
+                  data-friend="{{ fb.friend.input_ref }}"
+                  data-amount="{{ fb.abs_inr }}"
+                  data-direction="{% if fb.owes_you %}RECEIVED{% else %}PAID{% endif %}"
+                >
+                  Settle
+                </button>
+              </div>
             </div>
           {% endfor %}
         {% else %}
@@ -176,95 +500,129 @@
       </div>
     </section>
 
-    <!-- Shared Group Split Card -->
-    <section class="card">
-      <h2>+ Shared Group Split (2+ People)</h2>
-      <form class="action-form" method="post" action="{% url 'ledger:add_split' %}">
-        {% csrf_token %}
-        <div class="split-grid">
-          <p>{{ split_form.description.label_tag }}{{ split_form.description }}</p>
-          <p>{{ split_form.category.label_tag }}{{ split_form.category }}</p>
-          <p>{{ split_form.total_inr.label_tag }}{{ split_form.total_inr }}</p>
-          <p>{{ split_form.payer_name.label_tag }}{{ split_form.payer_name }}</p>
-          <p>{{ split_form.split_mode.label_tag }}{{ split_form.split_mode }}</p>
-          <p>{{ split_form.tx_date.label_tag }}{{ split_form.tx_date }}</p>
-        </div>
+    <!-- Tabbed Quick Actions Card -->
+    <section class="card" id="actions-card">
+      <div class="card-head">
+        <h2>Record Activity</h2>
+        <span class="pill-muted">Zero-sum validated</span>
+      </div>
 
-        <div class="participant-box">
-          <div class="participant-header">
-            <strong style="font-size: 0.88rem;">Participants (include the payer if they shared the bill)</strong>
-            <button type="button" class="btn-secondary" id="add-participant-btn">+ Add Person</button>
-          </div>
-          <div id="participants-container">
-            <div class="participant-row">
-              <input type="text" name="split_user" list="known-friends" value="{{ request.user.username }}" placeholder="Participant name" required />
-              <input type="number" step="0.01" min="0.01" name="split_amount" class="custom-amt hidden" placeholder="Share (₹)" />
-              <button type="button" class="btn-danger-sm remove-row-btn">×</button>
-            </div>
-            <div class="participant-row">
-              <input type="text" name="split_user" list="known-friends" placeholder="Friend name (e.g., Aman)" required />
-              <input type="number" step="0.01" min="0.01" name="split_amount" class="custom-amt hidden" placeholder="Share (₹)" />
-              <button type="button" class="btn-danger-sm remove-row-btn">×</button>
-            </div>
-          </div>
-        </div>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="expense">+ Personal Expense</button>
+        <button type="button" class="tab-btn" data-tab="iou">+ 1-to-1 IOU</button>
+        <button type="button" class="tab-btn" data-tab="split">+ Shared Split</button>
+        <button type="button" class="tab-btn" data-tab="settlement">Settle Up</button>
+        <button type="button" class="tab-btn" data-tab="budget">Monthly Budget</button>
+      </div>
 
-        <button class="btn-primary" type="submit">Record Shared Split</button>
-      </form>
-    </section>
-
-    <!-- Action Forms Row 1: Personal Expense & 1-to-1 IOU -->
-    <section class="grid-2">
-      <div class="card">
-        <h2>+ Personal Expense</h2>
+      <!-- Tab 1: Personal Expense -->
+      <div class="tab-panel active" id="tab-expense">
         <form class="action-form" method="post" action="{% url 'ledger:add_expense' %}">
           {% csrf_token %}
-          {{ expense_form.as_p }}
-          <button class="btn-primary" type="submit">Add Expense</button>
+          <div class="form-grid">
+            <p>{{ expense_form.description.label_tag }}{{ expense_form.description }}</p>
+            <p>{{ expense_form.category.label_tag }}{{ expense_form.category }}</p>
+            <p>{{ expense_form.amount_inr.label_tag }}{{ expense_form.amount_inr }}</p>
+            <p>{{ expense_form.tx_date.label_tag }}{{ expense_form.tx_date }}</p>
+          </div>
+          <button class="btn-primary" type="submit">Add Personal Expense</button>
         </form>
       </div>
 
-      <div class="card">
-        <h2>+ 1-to-1 IOU</h2>
+      <!-- Tab 2: 1-to-1 IOU -->
+      <div class="tab-panel" id="tab-iou">
         <form class="action-form" method="post" action="{% url 'ledger:add_iou' %}">
           {% csrf_token %}
-          {{ iou_form.as_p }}
-          <button class="btn-primary" type="submit">Record IOU</button>
+          <div class="form-grid">
+            <p>{{ iou_form.direction.label_tag }}{{ iou_form.direction }}</p>
+            <p>{{ iou_form.friend_name.label_tag }}{{ iou_form.friend_name }}</p>
+            <p>{{ iou_form.description.label_tag }}{{ iou_form.description }}</p>
+            <p>{{ iou_form.category.label_tag }}{{ iou_form.category }}</p>
+            <p>{{ iou_form.amount_inr.label_tag }}{{ iou_form.amount_inr }}</p>
+            <p>{{ iou_form.tx_date.label_tag }}{{ iou_form.tx_date }}</p>
+          </div>
+          <button class="btn-primary" type="submit">Record 1-to-1 IOU</button>
         </form>
       </div>
-    </section>
 
-    <!-- Action Forms Row 2: Settle Up & Set Budget -->
-    <section class="grid-2">
-      <div class="card">
-        <h2>Settle Up (Repayment)</h2>
-        <form class="action-form" method="post" action="{% url 'ledger:add_settlement' %}">
+      <!-- Tab 3: Shared Group Split -->
+      <div class="tab-panel" id="tab-split">
+        <form class="action-form" id="split-form" method="post" action="{% url 'ledger:add_split' %}">
           {% csrf_token %}
-          {{ settlement_form.as_p }}
+          <div class="form-grid">
+            <p>{{ split_form.description.label_tag }}{{ split_form.description }}</p>
+            <p>{{ split_form.category.label_tag }}{{ split_form.category }}</p>
+            <p>{{ split_form.total_inr.label_tag }}{{ split_form.total_inr }}</p>
+            <p>{{ split_form.payer_name.label_tag }}{{ split_form.payer_name }}</p>
+            <p>{{ split_form.split_mode.label_tag }}{{ split_form.split_mode }}</p>
+            <p>{{ split_form.tx_date.label_tag }}{{ split_form.tx_date }}</p>
+          </div>
+
+          <div class="participant-box">
+            <div class="participant-header">
+              <strong style="font-size: 0.86rem;">Participants (include the payer if they shared the bill)</strong>
+              <button type="button" class="btn-ghost" id="add-participant-btn">+ Add Person</button>
+            </div>
+            <div id="participants-container">
+              <div class="participant-row">
+                <input type="text" name="split_user" list="known-friends" value="{{ request.user.label }}" placeholder="Participant name" required />
+                <input type="number" step="0.01" min="0.01" name="split_amount" class="custom-amt hidden" placeholder="Share (₹)" />
+                <button type="button" class="btn-danger-sm remove-row-btn">×</button>
+              </div>
+              <div class="participant-row">
+                <input type="text" name="split_user" list="known-friends" placeholder="Friend name (e.g., Aman)" required />
+                <input type="number" step="0.01" min="0.01" name="split_amount" class="custom-amt hidden" placeholder="Share (₹)" />
+                <button type="button" class="btn-danger-sm remove-row-btn">×</button>
+              </div>
+            </div>
+          </div>
+
+          <button class="btn-primary" type="submit">Record Shared Split</button>
+        </form>
+      </div>
+
+      <!-- Tab 4: Settle Up -->
+      <div class="tab-panel" id="tab-settlement">
+        <form class="action-form" id="settlement-form" method="post" action="{% url 'ledger:add_settlement' %}">
+          {% csrf_token %}
+          <div class="form-grid">
+            <p>{{ settlement_form.direction.label_tag }}{{ settlement_form.direction }}</p>
+            <p>{{ settlement_form.friend_name.label_tag }}{{ settlement_form.friend_name }}</p>
+            <p>{{ settlement_form.amount_inr.label_tag }}{{ settlement_form.amount_inr }}</p>
+            <p>{{ settlement_form.note.label_tag }}{{ settlement_form.note }}</p>
+            <p>{{ settlement_form.tx_date.label_tag }}{{ settlement_form.tx_date }}</p>
+          </div>
           <button class="btn-primary btn-green" type="submit">Record Settlement</button>
         </form>
       </div>
 
-      <div class="card">
-        <h2>Set Monthly Budget</h2>
+      <!-- Tab 5: Monthly Budget -->
+      <div class="tab-panel" id="tab-budget">
         <form class="action-form" method="post" action="{% url 'ledger:set_budget' %}">
           {% csrf_token %}
-          {{ budget_form.as_p }}
-          <button class="btn-primary" type="submit">Save Budget</button>
+          <div class="form-grid">
+            <p>{{ budget_form.category.label_tag }}{{ budget_form.category }}</p>
+            <p>{{ budget_form.month_year.label_tag }}{{ budget_form.month_year }}</p>
+            <p>{{ budget_form.limit_inr.label_tag }}{{ budget_form.limit_inr }}</p>
+          </div>
+          <button class="btn-primary" type="submit">Save Monthly Budget</button>
         </form>
       </div>
     </section>
 
-    <!-- Recent Transactions -->
+    <!-- Recent Activity Table -->
     <section class="card">
-      <h2>Recent Activity</h2>
+      <div class="card-head">
+        <h2>Recent Activity</h2>
+        <span class="pill-muted">Latest {{ recent_transactions|length }} entries</span>
+      </div>
       {% if recent_transactions %}
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Date</th>
-                <th>Description & Split Breakdown</th>
+                <th>Description &amp; Split Breakdown</th>
                 <th>Category</th>
                 <th>Type</th>
                 <th>Paid By</th>
@@ -282,7 +640,7 @@
                     <div class="split-meta">{{ tx.split_details }}</div>
                   </td>
                   <td>{{ tx.category }}</td>
-                  <td>{{ tx.tx_type_label }}</td>
+                  <td><span class="type-badge">{{ tx.tx_type_label }}</span></td>
                   <td>{{ tx.payer_name }}</td>
                   <td class="right">₹{{ tx.total_inr }}</td>
                   <td class="right"><strong>{{ tx.your_share_inr }}</strong></td>
@@ -298,13 +656,45 @@
           </table>
         </div>
       {% else %}
-        <p class="empty">No transactions logged yet.</p>
+        <p class="empty">No transactions logged yet. Use the form above to add your first entry.</p>
       {% endif %}
     </section>
-  </div>
+  </main>
 
   <script>
-    const splitModeSelect = document.getElementById("id_split_mode");
+    // Apply budget bar widths cleanly without inline Django CSS syntax
+    document.querySelectorAll(".bar-fill[data-width]").forEach((bar) => {
+      bar.style.width = `${bar.dataset.width}%`;
+    });
+
+    // Tab switching
+    const tabButtons = document.querySelectorAll(".tab-btn");
+    const tabPanels = document.querySelectorAll(".tab-panel");
+
+    function activateTab(tabName) {
+      tabButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === tabName));
+      tabPanels.forEach((panel) => panel.classList.toggle("active", panel.id === `tab-${tabName}`));
+    }
+
+    tabButtons.forEach((btn) => {
+      btn.addEventListener("click", () => activateTab(btn.dataset.tab));
+    });
+
+    // 1-Click Settle button prefills Settlement tab
+    document.querySelectorAll(".quick-settle-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activateTab("settlement");
+        const form = document.getElementById("settlement-form");
+        form.querySelector('[name="direction"]').value = btn.dataset.direction;
+        form.querySelector('[name="friend_name"]').value = btn.dataset.friend;
+        form.querySelector('[name="amount_inr"]').value = btn.dataset.amount.replace(/,/g, "");
+        document.getElementById("actions-card").scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+
+    // Shared Split dynamic rows & Equal/Custom toggle
+    const splitForm = document.getElementById("split-form");
+    const splitModeSelect = splitForm.querySelector('[name="split_mode"]');
     const container = document.getElementById("participants-container");
     const addBtn = document.getElementById("add-participant-btn");
 

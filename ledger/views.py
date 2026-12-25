@@ -65,7 +65,7 @@ def signup_view(request):
             password=form.cleaned_data["password"],
         )
         login(request, user)
-        messages.success(request, f"Welcome to TrueLedger, {user.username}!")
+        messages.success(request, f"Welcome to TrueLedger, {user.label}!")
         return redirect("ledger:dashboard")
 
     return render(
@@ -88,7 +88,7 @@ def demo_login_view(request):
     login(request, demo_user)
     messages.success(
         request,
-        "Signed into the Demo Account — explore True-Share budgets, IOUs, and auto-netted balances.",
+        "Signed into an isolated Demo Account — explore True-Share budgets, IOUs, and auto-netted balances.",
     )
     return redirect("ledger:dashboard")
 
@@ -117,7 +117,7 @@ def dashboard(request):
             your_share_inr = f"₹{format_inr(my_split)}"
 
         split_details = ", ".join(
-            f"{s.user.username}: ₹{format_inr(s.share_paise)}" for s in tx_splits
+            f"{s.user.label}: ₹{format_inr(s.share_paise)}" for s in tx_splits
         )
         recent_transactions.append(
             {
@@ -125,7 +125,7 @@ def dashboard(request):
                 "description": tx.description,
                 "category": tx.category,
                 "tx_type_label": tx.get_tx_type_display(),
-                "payer_name": tx.payer.username,
+                "payer_name": tx.payer.label,
                 "tx_date": tx.tx_date,
                 "total_inr": format_inr(tx.total_paise),
                 "your_share_inr": your_share_inr,
@@ -133,16 +133,16 @@ def dashboard(request):
             }
         )
 
-    known_friends = list(
+    known_friend_objs = (
         User.objects.exclude(id=user.id)
         .filter(
-            Q(ledger_splits__transaction__payer=user)
+            Q(created_by=user)
+            | Q(ledger_splits__transaction__payer=user)
             | Q(paid_transactions__splits__user=user)
         )
         .distinct()
-        .values_list("username", flat=True)
-        .order_by("username")
     )
+    known_friends = sorted({f.input_ref for f in known_friend_objs}, key=str.lower)
 
     context = {
         "month_year": month_year,
@@ -154,7 +154,7 @@ def dashboard(request):
         "expense_form": PersonalExpenseForm(initial={"tx_date": today}),
         "iou_form": IouForm(initial={"tx_date": today}),
         "split_form": SharedSplitForm(
-            initial={"tx_date": today, "payer_name": user.username}
+            initial={"tx_date": today, "payer_name": user.label}
         ),
         "settlement_form": SettlementForm(initial={"tx_date": today}),
         "budget_form": BudgetForm(initial={"month_year": month_year}),
@@ -217,7 +217,7 @@ def add_iou(request):
             )
             messages.success(
                 request,
-                f"Recorded 1-to-1 IOU with {friend.username} (₹{format_inr(paise)}).",
+                f"Recorded 1-to-1 IOU with {friend.label} (₹{format_inr(paise)}).",
             )
         except ValidationError as exc:
             messages.error(request, exc.message)
@@ -247,7 +247,6 @@ def add_split(request):
             else request.user
         )
 
-        # Pair up non-blank participant rows
         entries = []
         for idx, name in enumerate(raw_names):
             clean = name.strip()
@@ -316,11 +315,11 @@ def add_settlement(request):
             if form.cleaned_data["direction"] == "RECEIVED":
                 payer = friend
                 recipient = request.user
-                default_note = f"{friend.username} repaid via settlement"
+                default_note = f"{friend.label} repaid via settlement"
             else:
                 payer = request.user
                 recipient = friend
-                default_note = f"Repaid {friend.username} via settlement"
+                default_note = f"Repaid {friend.label} via settlement"
 
             create_transaction(
                 payer=payer,
@@ -342,12 +341,12 @@ def add_settlement(request):
             ):
                 messages.warning(
                     request,
-                    f"Settlement of ₹{format_inr(paise)} with {friend.username} recorded — note: this exceeded the open balance and flipped who owes whom.",
+                    f"Settlement of ₹{format_inr(paise)} with {friend.label} recorded — note: this exceeded the open balance and flipped who owes whom.",
                 )
             else:
                 messages.success(
                     request,
-                    f"Recorded ₹{format_inr(paise)} settlement with {friend.username}.",
+                    f"Recorded ₹{format_inr(paise)} settlement with {friend.label}.",
                 )
         except ValidationError as exc:
             messages.error(request, exc.message)

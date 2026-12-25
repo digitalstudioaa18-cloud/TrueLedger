@@ -172,7 +172,7 @@ class LedgerAccountingTests(TestCase):
             reverse("ledger:add_expense"),
             {"description": "Samosa", "category": "Food", "amount_inr": "50.00"},
         )
-        demo = User.objects.get(username="demo")
+        demo = User.objects.get(id=self.client.session["_auth_user_id"])
         summary = get_account_summary(demo)
         self.assertEqual(
             summary["net_wallet_outflow_paise"],
@@ -234,3 +234,77 @@ class LedgerAccountingTests(TestCase):
             after["net_wallet_outflow_paise"],
             after["true_spend_paise"] + after["net_friend_float_paise"],
         )    
+    def test_demo_sessions_are_isolated_per_visitor(self):
+        client_a = self.client_class()
+        client_b = self.client_class()
+
+        client_a.post(reverse("ledger:demo_login"))
+        client_b.post(reverse("ledger:demo_login"))
+
+        demo_a_id = client_a.session["_auth_user_id"]
+        demo_b_id = client_b.session["_auth_user_id"]
+        self.assertNotEqual(demo_a_id, demo_b_id)
+
+        # Visitor A logs an extra ₹500 expense; Visitor B's summary stays untouched
+        client_a.post(
+            reverse("ledger:add_expense"),
+            {"description": "Books", "category": "Study", "amount_inr": "500.00"},
+        )
+        summary_a = get_account_summary(User.objects.get(id=demo_a_id))
+        summary_b = get_account_summary(User.objects.get(id=demo_b_id))
+        self.assertEqual(summary_a["true_spend_paise"] - summary_b["true_spend_paise"], 50000)
+
+    def test_private_ghost_contacts_do_not_collide_across_users(self):
+        user_a = User.objects.create_user(username="user_a", password="password123")
+        user_b = User.objects.create_user(username="user_b", password="password123")
+
+        # Both users log an IOU with a friend named "Vikram"
+        self.client.force_login(user_a)
+        self.client.post(
+            reverse("ledger:add_iou"),
+            {
+                "direction": "YOU_PAID",
+                "friend_name": "Vikram",
+                "description": "Bus ticket",
+                "category": "Travel",
+                "amount_inr": "100.00",
+            },
+        )
+
+        self.client.force_login(user_b)
+        self.client.post(
+            reverse("ledger:add_iou"),
+            {
+                "direction": "YOU_PAID",
+                "friend_name": "Vikram",
+                "description": "Lunch",
+                "category": "Food",
+                "amount_inr": "250.00",
+            },
+        )
+
+        # A real person named "Vikram" can still sign up and sees zero leaked data
+        self.client.logout()
+        res = self.client.post(
+            reverse("ledger:signup"),
+            {"username": "Vikram", "password": "password123", "confirm_password": "password123"},
+        )
+        self.assertRedirects(res, reverse("ledger:dashboard"))
+        real_vikram = User.objects.get(username="Vikram", is_ghost=False)
+        self.assertEqual(get_net_friend_balances(real_vikram), [])
+
+        # Explicit '@Vikram' links directly to the real registered user
+        self.client.force_login(user_a)
+        self.client.post(
+            reverse("ledger:add_iou"),
+            {
+                "direction": "YOU_PAID",
+                "friend_name": "@Vikram",
+                "description": "Shared Uber",
+                "category": "Travel",
+                "amount_inr": "150.00",
+            },
+        )
+        vikram_balances = get_net_friend_balances(real_vikram)
+        self.assertEqual(len(vikram_balances), 1)
+        self.assertEqual(vikram_balances[0]["net_paise"], -15000)    

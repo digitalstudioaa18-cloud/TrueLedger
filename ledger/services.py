@@ -1,3 +1,6 @@
+from datetime import timedelta
+from decimal import Decimal, ROUND_HALF_UP
+import uuid
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
@@ -207,101 +210,161 @@ def rupees_to_paise(amount: Decimal) -> int:
 
 
 def get_or_create_ghost_friend(name: str, current_user) -> User:
-    """Return an existing user (case-insensitive) or create an unregistered Ghost Contact."""
+    """
+    Resolve a friend for `current_user`:
+    - Prefix with '@' (e.g., '@rahul') to link a real registered TrueLedger account.
+    - Otherwise reuse or create a private Ghost Contact owned strictly by `current_user`.
+    """
     clean_name = name.strip()
     if not clean_name:
         raise ValidationError("Friend name cannot be empty.")
-    if clean_name.lower() == current_user.username.lower():
+
+    self_names = {
+        current_user.username.lower(),
+        current_user.label.lower(),
+        f"@{current_user.username.lower()}",
+    }
+    if clean_name.lower() in self_names:
         raise ValidationError("You cannot select yourself as the friend.")
 
-    existing = User.objects.filter(username__iexact=clean_name).first()
-    if existing:
-        return existing
+    if clean_name.startswith("@"):
+        handle = clean_name[1:].strip()
+        if not handle:
+            raise ValidationError("Enter a username after '@'.")
+        registered = User.objects.filter(
+            username__iexact=handle, is_ghost=False, is_demo=False
+        ).first()
+        if not registered:
+            raise ValidationError(
+                f"No registered user '@{handle}' found. Remove '@' to track them as a private contact."
+            )
+        return registered
 
-    ghost = User(username=clean_name, is_ghost=True)
+    existing_ghost = User.objects.filter(
+        is_ghost=True,
+        created_by=current_user,
+        display_name__iexact=clean_name,
+    ).first()
+    if existing_ghost:
+        return existing_ghost
+
+    ghost = User(
+        username=f"ghost_{current_user.id}_{uuid.uuid4().hex[:8]}",
+        display_name=clean_name,
+        is_ghost=True,
+        created_by=current_user,
+    )
     ghost.set_unusable_password()
     ghost.save()
     return ghost
 
 
+def cleanup_expired_demos(hours: int = 24) -> None:
+    """Delete expired demo sandboxes and their private contacts to keep storage clean."""
+    cutoff = timezone.now() - timedelta(hours=hours)
+    for demo in User.objects.filter(is_demo=True, date_joined__lt=cutoff):
+        with transaction.atomic():
+            ghost_ids = list(demo.ghost_contacts.values_list("id", flat=True))
+            all_ids = [demo.id, *ghost_ids]
+            tx_ids = list(
+                Transaction.objects.filter(
+                    Q(payer_id__in=all_ids) | Q(splits__user_id__in=all_ids)
+                )
+                .values_list("id", flat=True)
+                .distinct()
+            )
+            Transaction.objects.filter(id__in=tx_ids).delete()
+            demo.ghost_contacts.all().delete()
+            demo.delete()
+
+
 def seed_demo_account() -> User:
-    """Create (or reuse) a pre-populated demo account showcasing True-Share accounting."""
+    """Create a fresh, isolated Demo sandbox for each visitor with pre-populated data."""
+    cleanup_expired_demos(hours=24)
+
     today = timezone.localdate()
     month_year = today.strftime("%Y-%m")
 
-    demo, _ = User.objects.get_or_create(
-        username="demo",
-        defaults={"is_ghost": False},
+    demo = User(
+        username=f"demo_{uuid.uuid4().hex[:8]}",
+        display_name="Demo User",
+        is_ghost=False,
+        is_demo=True,
     )
-    if not demo.has_usable_password():
-        demo.set_password("demo1234")
-        demo.save()
+    demo.set_unusable_password()
+    demo.save()
 
-    Budget.objects.get_or_create(
-        user=demo, category="Food", month_year=month_year, defaults={"limit_paise": 500000}
+    Budget.objects.create(
+        user=demo, category="Food", month_year=month_year, limit_paise=500000
     )
-    Budget.objects.get_or_create(
-        user=demo, category="Travel", month_year=month_year, defaults={"limit_paise": 200000}
+    Budget.objects.create(
+        user=demo, category="Travel", month_year=month_year, limit_paise=200000
     )
 
-    if not Transaction.objects.filter(Q(payer=demo) | Q(splits__user=demo)).exists():
-        aman = get_or_create_ghost_friend("Aman", demo)
-        priya = get_or_create_ghost_friend("Priya", demo)
-        rohan = get_or_create_ghost_friend("Rohan", demo)
+    aman = get_or_create_ghost_friend("Aman", demo)
+    priya = get_or_create_ghost_friend("Priya", demo)
+    rohan = get_or_create_ghost_friend("Rohan", demo)
 
-        create_transaction(
-            payer=demo,
-            description="Canteen coffee",
-            category="Food",
-            tx_type=Transaction.TxType.EXPENSE,
-            total_paise=12000,
-            splits=[(demo, 12000)],
-            tx_date=today,
-        )
-        create_transaction(
-            payer=demo,
-            description="Auto fare for Aman",
-            category="Travel",
-            tx_type=Transaction.TxType.IOU,
-            total_paise=25000,
-            splits=[(aman, 25000)],
-            tx_date=today,
-        )
-        create_transaction(
-            payer=demo,
-            description="Hostel group dinner (4-way)",
-            category="Food",
-            tx_type=Transaction.TxType.SPLIT,
-            total_paise=200000,
-            splits=[(demo, 50000), (aman, 50000), (priya, 50000), (rohan, 50000)],
-            tx_date=today,
-        )
-        create_transaction(
-            payer=priya,
-            description="Movie tickets (2-way)",
-            category="Entertainment",
-            tx_type=Transaction.TxType.SPLIT,
-            total_paise=40000,
-            splits=[(demo, 20000), (priya, 20000)],
-            tx_date=today,
-        )
-        create_transaction(
-            payer=aman,
-            description="Aman partial repayment via UPI",
-            category="Settlement",
-            tx_type=Transaction.TxType.SETTLEMENT,
-            total_paise=30000,
-            splits=[(demo, 30000)],
-            tx_date=today,
-        )
+    create_transaction(
+        payer=demo,
+        description="Canteen coffee",
+        category="Food",
+        tx_type=Transaction.TxType.EXPENSE,
+        total_paise=12000,
+        splits=[(demo, 12000)],
+        tx_date=today,
+    )
+    create_transaction(
+        payer=demo,
+        description="Auto fare for Aman",
+        category="Travel",
+        tx_type=Transaction.TxType.IOU,
+        total_paise=25000,
+        splits=[(aman, 25000)],
+        tx_date=today,
+    )
+    create_transaction(
+        payer=demo,
+        description="Hostel group dinner (4-way)",
+        category="Food",
+        tx_type=Transaction.TxType.SPLIT,
+        total_paise=200000,
+        splits=[(demo, 50000), (aman, 50000), (priya, 50000), (rohan, 50000)],
+        tx_date=today,
+    )
+    create_transaction(
+        payer=priya,
+        description="Movie tickets (2-way)",
+        category="Entertainment",
+        tx_type=Transaction.TxType.SPLIT,
+        total_paise=40000,
+        splits=[(demo, 20000), (priya, 20000)],
+        tx_date=today,
+    )
+    create_transaction(
+        payer=aman,
+        description="Aman partial repayment via UPI",
+        category="Settlement",
+        tx_type=Transaction.TxType.SETTLEMENT,
+        total_paise=30000,
+        splits=[(demo, 30000)],
+        tx_date=today,
+    )
 
     return demo
+
+
 def resolve_participant(name: str, current_user) -> User:
     """Resolve a participant name to either the logged-in user or a friend/Ghost Contact."""
     clean_name = name.strip()
     if not clean_name:
         raise ValidationError("Participant name cannot be empty.")
-    if clean_name.lower() == current_user.username.lower():
+    self_names = {
+        current_user.username.lower(),
+        current_user.label.lower(),
+        f"@{current_user.username.lower()}",
+    }
+    if clean_name.lower() in self_names:
         return current_user
     return get_or_create_ghost_friend(clean_name, current_user)
 
