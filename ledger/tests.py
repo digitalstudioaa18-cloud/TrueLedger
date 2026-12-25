@@ -1,3 +1,5 @@
+from django.urls import reverse
+from decimal import Decimal
 from datetime import date
 
 from django.core.exceptions import ValidationError
@@ -9,6 +11,7 @@ from .services import (
     get_account_summary,
     get_monthly_budget_summary,
     get_net_friend_balances,
+    rupees_to_paise,
 )
 
 
@@ -154,3 +157,23 @@ class LedgerAccountingTests(TestCase):
                 total_paise=10000,
                 splits=[(self.aryan, 10000)],
             )
+    def test_rupees_to_paise_avoids_float_errors(self):
+        self.assertEqual(rupees_to_paise(Decimal("19.99")), 1999)
+        self.assertEqual(rupees_to_paise(Decimal("250.50")), 25050)
+
+    def test_demo_login_and_forms_flow(self):
+        # 1-click demo login seeds sample data and opens dashboard
+        response = self.client.post(reverse("ledger:demo_login"))
+        self.assertRedirects(response, reverse("ledger:dashboard"))
+
+        # Log a ₹50 personal snack through the live form endpoint
+        self.client.post(
+            reverse("ledger:add_expense"),
+            {"description": "Samosa", "category": "Food", "amount_inr": "50.00"},
+        )
+        demo = User.objects.get(username="demo")
+        summary = get_account_summary(demo)
+        self.assertEqual(
+            summary["net_wallet_outflow_paise"],
+            summary["true_spend_paise"] + summary["net_friend_float_paise"],
+        )        

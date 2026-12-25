@@ -1,10 +1,12 @@
+from decimal import Decimal, ROUND_HALF_UP
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import BigIntegerField, Case, F, Q, Sum, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from .models import Budget, LedgerSplit, Transaction
+from .models import Budget, LedgerSplit, Transaction, User
 
 
 def format_inr(paise: int) -> str:
@@ -198,3 +200,99 @@ def get_account_summary(user) -> dict:
         "net_friend_float_inr": format_inr(abs(net_friend_float)),
         "friend_float_is_negative": net_friend_float < 0,
     }
+
+def rupees_to_paise(amount: Decimal) -> int:
+    """Convert Decimal rupees (e.g., 120.50) into exact integer paise (12050)."""
+    return int((amount * Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def get_or_create_ghost_friend(name: str, current_user) -> User:
+    """Return an existing user (case-insensitive) or create an unregistered Ghost Contact."""
+    clean_name = name.strip()
+    if not clean_name:
+        raise ValidationError("Friend name cannot be empty.")
+    if clean_name.lower() == current_user.username.lower():
+        raise ValidationError("You cannot select yourself as the friend.")
+
+    existing = User.objects.filter(username__iexact=clean_name).first()
+    if existing:
+        return existing
+
+    ghost = User(username=clean_name, is_ghost=True)
+    ghost.set_unusable_password()
+    ghost.save()
+    return ghost
+
+
+def seed_demo_account() -> User:
+    """Create (or reuse) a pre-populated demo account showcasing True-Share accounting."""
+    today = timezone.localdate()
+    month_year = today.strftime("%Y-%m")
+
+    demo, _ = User.objects.get_or_create(
+        username="demo",
+        defaults={"is_ghost": False},
+    )
+    if not demo.has_usable_password():
+        demo.set_password("demo1234")
+        demo.save()
+
+    Budget.objects.get_or_create(
+        user=demo, category="Food", month_year=month_year, defaults={"limit_paise": 500000}
+    )
+    Budget.objects.get_or_create(
+        user=demo, category="Travel", month_year=month_year, defaults={"limit_paise": 200000}
+    )
+
+    if not Transaction.objects.filter(Q(payer=demo) | Q(splits__user=demo)).exists():
+        aman = get_or_create_ghost_friend("Aman", demo)
+        priya = get_or_create_ghost_friend("Priya", demo)
+        rohan = get_or_create_ghost_friend("Rohan", demo)
+
+        create_transaction(
+            payer=demo,
+            description="Canteen coffee",
+            category="Food",
+            tx_type=Transaction.TxType.EXPENSE,
+            total_paise=12000,
+            splits=[(demo, 12000)],
+            tx_date=today,
+        )
+        create_transaction(
+            payer=demo,
+            description="Auto fare for Aman",
+            category="Travel",
+            tx_type=Transaction.TxType.IOU,
+            total_paise=25000,
+            splits=[(aman, 25000)],
+            tx_date=today,
+        )
+        create_transaction(
+            payer=demo,
+            description="Hostel group dinner (4-way)",
+            category="Food",
+            tx_type=Transaction.TxType.SPLIT,
+            total_paise=200000,
+            splits=[(demo, 50000), (aman, 50000), (priya, 50000), (rohan, 50000)],
+            tx_date=today,
+        )
+        create_transaction(
+            payer=priya,
+            description="Movie tickets (2-way)",
+            category="Entertainment",
+            tx_type=Transaction.TxType.SPLIT,
+            total_paise=40000,
+            splits=[(demo, 20000), (priya, 20000)],
+            tx_date=today,
+        )
+        create_transaction(
+            payer=aman,
+            description="Aman partial repayment via UPI",
+            category="Settlement",
+            tx_type=Transaction.TxType.SETTLEMENT,
+            total_paise=30000,
+            splits=[(demo, 30000)],
+            tx_date=today,
+        )
+
+    return demo

@@ -128,4 +128,5 @@ MAILERS = {
 }
 
 AUTH_USER_MODEL = "ledger.User"
-LOGIN_URL = "/admin/login/"
+LOGIN_URL = "ledger:login"
+LOGIN_REDIRECT_URL = "ledger:dashboard"
